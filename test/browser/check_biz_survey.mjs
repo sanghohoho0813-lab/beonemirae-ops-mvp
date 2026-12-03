@@ -128,24 +128,27 @@ const openMore = async (p) => {
   await p.locator('nav.fixed.bottom-0 button:has-text("더보기")').click()
   await p.waitForTimeout(900)
 }
+//  2026-12 — 설문은 메뉴(왼쪽 · 더보기)에서 내려 설정 → 보관함에만 있습니다(대표님: 「당장 필요 없으니 깊숙이」).
+//  폰: 설정 목차의 「보관함」 칸 → 아래에서 올라오는 창 → 설문. 설정은 관리자 전용이라 사무실 계정에는 없습니다.
+const openArchivePhone = async (p) => {
+  await p.goto(`${W.BASE}/settings`, { waitUntil: 'domcontentloaded' })
+  await p.waitForTimeout(1500)
+  await p.locator('[data-setting-tile="archive"]').click()
+  await p.waitForTimeout(700)
+}
 
-// ═══ ① 더보기 「★ 뉴본펭귄 사전 설문 · 시작하기」 → 바로 시작 (대표님 · 폰) ═══════════
+// ═══ ① 설정 → 보관함 「뉴본펭귄 사전 설문」 → 바로 시작 (대표님 · 폰) ═══════════════
+//   2026-12 — 예전에는 더보기 맨 위의 노란 띠였습니다. 대표님 요청으로 메뉴에서 내렸습니다.
 const S = makeServer()
 {
   const { ctx, p } = await openStaff(S, '/')
   await openMore(p)
-  const banner = p.locator('[data-more-survey]:visible')
-  ok((await banner.count()) === 1, '① 더보기 — 「★ 뉴본펭귄 사전 설문」 단추가 있음')
-  const bt = flat(await banner.textContent())
-  ok(/★ 뉴본펭귄 사전 설문/.test(bt) && /시작하기/.test(bt) && /한 분만/.test(bt), '① 별표 · 이름 · 「시작하기」 · 「한 분만」', bt)
-  const pos = await p.evaluate(() => {
-    const top = (s) => [...document.querySelectorAll(s)].find((e) => e.getBoundingClientRect().width > 2)?.getBoundingClientRect().top ?? -1
-    const el = [...document.querySelectorAll('[data-more-survey]')].find((e) => e.getBoundingClientRect().width > 2)
-    return { survey: top('[data-more-survey]'), firstGroup: top('[data-more-section="more-ops"]'), bg: el ? getComputedStyle(el).backgroundImage : '' }
-  })
-  ok(pos.survey >= 0 && pos.survey < pos.firstGroup, '① 목차 묶음보다 위 (먼저 보임)', `${pos.survey} < ${pos.firstGroup}`)
-  ok(/gradient/.test(pos.bg), '① 다른 칸과 다른 색 (노란 띠) — 눈에 띄게')
-  await shot(p, 's00_more_banner')
+  ok((await p.locator('[data-more-survey]').count()) === 0, '① 더보기에는 설문 단추가 없음 (메뉴에서 내림)')
+  await openArchivePhone(p)
+  const banner = p.locator('[data-setting-sheet="archive"] [data-archive-survey]')
+  ok((await banner.count()) === 1, '① 설정 → 보관함에 「뉴본펭귄 사전 설문」')
+  ok(/뉴본펭귄 사전 설문/.test(flat(await banner.textContent())), '① 이름 그대로', flat(await banner.textContent()))
+  await shot(p, 's00_archive_phone')
   await banner.click()
   await p.waitForTimeout(1200)
   ok(new URL(p.url()).pathname === '/newborn-survey', '① 누르면 바로 설문 (링크 없음)', p.url())
@@ -202,20 +205,22 @@ const S = makeServer()
   await p.click('[data-survey-opt="적절함"]')
   await waitSaved(p)
   ok((await p.locator('[data-survey-field="y1"]').count()) === 0 && !A(S).q6?.fields, '① 「적절함」으로 바꾸면 숫자 칸이 닫히고 숨은 값도 저장 안 됨', JSON.stringify(A(S).q6))
-  //  앱으로 돌아가기 — 들어온 화면(대시보드)으로
+  //  앱으로 돌아가기 — 들어온 화면(설정 보관함)으로
   await p.click('[data-survey-exit]')
   await p.waitForTimeout(900)
-  ok(new URL(p.url()).pathname === '/', '① 「←」 → 앱으로 돌아감', p.url())
+  ok(new URL(p.url()).pathname === '/settings', '① 「←」 → 들어온 화면(설정)으로 돌아감', p.url())
   await ctx.close()
 }
 
 // ═══ ② 이사님(사무실 계정)이 이어 쓰기 — 같은 답지 · 큰 글씨 ════════════════════════
 {
   const { ctx, p } = await openStaff(S, '/', { role: 'office', w: 384, scale: 'xl' })
+  //  2026-12 — 사무실 계정은 원래 설정 화면이 없어(관리자 전용) 보관함도 없습니다. 메뉴 어디에도 안 보이고,
+  //  주소(/newborn-survey)로 열면 예전 그대로 이어 씁니다 — 화면 · 권한은 바꾸지 않았습니다.
   await openMore(p)
-  ok((await p.locator('[data-more-survey]:visible').count()) === 1, '② 사무실 계정 더보기에도 「★ 뉴본펭귄 사전 설문」')
-  await p.locator('[data-more-survey]:visible').click()
-  await p.waitForTimeout(1200)
+  ok((await p.locator('[data-more-survey], [data-archive-survey]').count()) === 0, '② 사무실 계정 — 더보기에 설문 없음 (메뉴에서 내림)')
+  await p.goto(`${W.BASE}/newborn-survey`, { waitUntil: 'domcontentloaded' })
+  await p.waitForTimeout(1500)
   ok((await p.getAttribute('[data-survey-status]', 'data-survey-status')) === 'progress', '② 이사님이 열면 — 작성 중 (같은 답지)')
   ok(/3 \/ 26 답함/.test(flat(await p.textContent('[data-survey-progress]'))), '② 대표님이 답한 것이 그대로', flat(await p.textContent('[data-survey-progress]')))
   ok(/마지막 작성 송명근/.test(flat(await p.textContent('[data-survey-me]'))), '② 누가 마지막으로 썼는지 보임')
@@ -436,13 +441,18 @@ const S = makeServer()
   await ctx.close()
 }
 
-// ═══ ⑤ 관리자 — 사용자 피드백 화면 첫 칸 「★ 뉴본펭귄 사전 설문」 · 결과 · 복사 · 내보내기 ═══
+// ═══ ⑤ 관리자 — 사용자 피드백 화면의 「★ 뉴본펭귄 사전 설문」 칸 · 결과 · 복사 · 내보내기 ═══
+//   2026-12 — 설문 기간이 끝나 이 화면의 기본 칸을 「사용자 피드백」으로 돌렸습니다. 설문 칸은 그대로(?tab=survey).
 {
   const { ctx, p } = await openStaff(S, '/dev-requests', { w: 1280, scale: 'normal' })
   const tabs = await p.locator('[data-devreq-view]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-devreq-view'), (e.innerText ?? '').replace(/\u00a0/g, ' ').trim()]))
-  ok(tabs[0]?.[0] === 'survey' && tabs[1]?.[0] === 'feedback', '⑤ 첫 칸이 설문 · 두 번째가 사용자 피드백', JSON.stringify(tabs))
-  ok(tabs[0]?.[1] === '★ 뉴본펭귄 사전 설문', '⑤ 이름 「★ 뉴본펭귄 사전 설문」', tabs[0]?.[1])
-  ok((await p.locator('[data-devreq-view="survey"][aria-selected="true"]').count()) === 1, '⑤ 들어가면 설문이 먼저 열림')
+  ok(tabs[0]?.[0] === 'feedback' && tabs[1]?.[0] === 'survey', '⑤ 첫 칸이 사용자 피드백 · 두 번째가 설문 (2026-12)', JSON.stringify(tabs))
+  ok(tabs[1]?.[1] === '★ 뉴본펭귄 사전 설문', '⑤ 설문 칸 이름 그대로', tabs[1]?.[1])
+  ok((await p.locator('[data-devreq-view="feedback"][aria-selected="true"]').count()) === 1 && (await p.locator('[data-survey-admin]').count()) === 0,
+    '⑤ 들어가면 사용자 피드백이 먼저 (설문 관리 화면은 안 열림)')
+  await p.click('[data-devreq-view="survey"]')
+  await p.waitForTimeout(800)
+  ok(/tab=survey/.test(p.url()) && (await p.locator('[data-survey-admin]').count()) === 1, '⑤ 설문 칸을 누르면 설문 관리 화면 (?tab=survey)')
   const tabBg = await p.locator('[data-devreq-view="survey"]').evaluate((e) => getComputedStyle(e).backgroundColor)
   const fbBg = await p.locator('[data-devreq-view="feedback"]').evaluate((e) => getComputedStyle(e).backgroundColor)
   ok(tabBg !== fbBg, '⑤ 설문 칸은 다른 색 (강조)', `${tabBg} / ${fbBg}`)
@@ -482,28 +492,39 @@ const S = makeServer()
   const [dc] = await Promise.all([p.waitForEvent('download'), p.click('[data-survey-csv]')])
   const csv = await fs.readFile(await dc.path(), 'utf8')
   ok(csv.charCodeAt(0) === 0xfeff && /"섹션","번호","질문"/.test(csv) && csv.split('\r\n').length === 27, '⑤ CSV 내보내기 — 엑셀용 BOM · 머리줄 + 26줄', String(csv.split('\r\n').length))
-  //  기존 사용자 피드백은 두 번째 칸에 그대로
+  //  사용자 피드백 칸으로 돌아가기 — 기본 칸이라 주소에 tab 이 붙지 않음
   await p.click('[data-devreq-view="feedback"]')
   await p.waitForTimeout(800)
-  ok(/tab=feedback/.test(p.url()) && /사용자 피드백/.test(flat(await p.textContent('main'))) && (await p.locator('[data-survey-admin]').count()) === 0,
-    '⑤ 「사용자 피드백」 칸 — 기존 화면 그대로 (?tab=feedback)')
+  ok(!/tab=/.test(p.url()) && /사용자 피드백/.test(flat(await p.textContent('main'))) && (await p.locator('[data-survey-admin]').count()) === 0,
+    '⑤ 「사용자 피드백」 칸 — 기존 화면 그대로')
   await ctx.close()
 }
 {
   //  관리자 화면 — 폰에서도
-  const { ctx, p } = await openStaff(S, '/dev-requests', { w: 390, scale: 'lg' })
+  const { ctx, p } = await openStaff(S, '/dev-requests?tab=survey', { w: 390, scale: 'lg' })
   await p.waitForTimeout(600)
-  ok((await p.locator('[data-survey-admin-card="shared"]').count()) === 1, '⑤ 폰 — 설문 칸이 먼저')
+  ok((await p.locator('[data-survey-admin-card="shared"]').count()) === 1, '⑤ 폰 — 설문 칸 (?tab=survey)')
   const m = await measure(p, '[data-survey-admin]')
   ok(m.bad.length === 0 && m.push <= 0, '⑤ 폰 관리자 화면 — 눌림 · 화면 밖 없음', m.bad.join(' ; '))
   await shot(p, 's08_admin_phone')
   await ctx.close()
 }
 {
-  //  PC — 사이드바에도 「★ 뉴본펭귄 사전 설문」
+  //  PC — 왼쪽 메뉴에서는 내렸고(2026-12), 설정 맨 아래 「보관함」 카드에서 엽니다
   const { ctx, p } = await openStaff(S, '/', { w: 1280, scale: 'normal' })
-  const pin = p.locator('[data-side-survey]')
-  ok((await pin.count()) === 1 && /★ 뉴본펭귄 사전 설문/.test(flat(await pin.textContent())), '⑤ PC 사이드바 — 「★ 뉴본펭귄 사전 설문」')
+  ok((await p.locator('[data-side-survey]').count()) === 0 && !/뉴본펭귄 사전 설문/.test(flat(await p.textContent('[data-app-sidebar]'))), '⑤ PC 왼쪽 메뉴에 설문 없음')
+  await p.goto(`${W.BASE}/settings`, { waitUntil: 'domcontentloaded' })
+  await p.waitForTimeout(1500)
+  const pin = p.locator('[data-settings-archive] [data-archive-survey]')
+  ok((await pin.count()) === 1, '⑤ PC 설정 → 보관함 카드에 설문')
+  const below = await p.evaluate(() => {
+    const a = document.querySelector('[data-settings-archive]').getBoundingClientRect()
+    return [...document.querySelectorAll('main section.card')].filter((c) => {
+      const r = c.getBoundingClientRect()
+      return r.height > 0 && Math.abs(r.left - a.left) < 2 && r.top > a.top + 1
+    }).length
+  })
+  ok(below === 0, '⑤ 보관함은 설정 맨 아래 (그 줄의 마지막 카드)', `아래 카드 ${below}개`)
   await pin.click()
   await p.waitForTimeout(1000)
   ok(new URL(p.url()).pathname === '/newborn-survey', '⑤ PC — 누르면 바로 설문')
@@ -515,7 +536,7 @@ const S = makeServer()
   const S2 = makeServer()
   const { ctx, p } = await openStaff(S2, '/', { role: 'field' })
   await openMore(p)
-  ok((await p.locator('[data-more-survey]:visible').count()) === 0, '⑥ 현장 계정 — 더보기에 설문이 없음')
+  ok((await p.locator('[data-more-survey]:visible, [data-archive-survey]').count()) === 0, '⑥ 현장 계정 — 더보기에도 어디에도 설문이 없음')
   await p.goto(`${W.BASE}/newborn-survey`, { waitUntil: 'domcontentloaded' })
   await p.waitForTimeout(1000)
   ok((await p.locator('[data-survey-intro], [data-survey-q]').count()) === 0, '⑥ 현장 계정 — 주소로 들어가도 안 열림')
@@ -535,7 +556,7 @@ const S = makeServer()
   ok((await p.getAttribute('[data-survey-fail]', 'data-survey-fail')) === 'missing' && /PROPOSAL_0145/.test(flat(await p.textContent('[data-survey-fail]'))),
     '⑥ SQL 실행 전 — 설문 화면에 「0145 실행 필요」 (깨지지 않음)')
   ok((await p.locator('[data-survey-fail] [data-survey-exit]').count()) === 1, '⑥ 그때도 앱으로 돌아가는 단추')
-  await p.goto(`${W.BASE}/dev-requests`, { waitUntil: 'domcontentloaded' })
+  await p.goto(`${W.BASE}/dev-requests?tab=survey`, { waitUntil: 'domcontentloaded' })
   await p.waitForTimeout(1200)
   ok((await p.getAttribute('[data-survey-admin-error]', 'data-survey-admin-error')) === 'missing' && /PROPOSAL_0145_newborn_survey_inapp\.sql/.test(flat(await p.textContent('main'))),
     '⑥ SQL 실행 전 — 관리 화면에 실행 순서 안내')
@@ -544,14 +565,14 @@ const S = makeServer()
 {
   const S5 = makeServer()
   S5.mode = 'denied'
-  const { ctx, p } = await openStaff(S5, '/dev-requests', { w: 1280, scale: 'normal' })
+  const { ctx, p } = await openStaff(S5, '/dev-requests?tab=survey', { w: 1280, scale: 'normal' })
   ok((await p.getAttribute('[data-survey-admin-error]', 'data-survey-admin-error')) === 'denied' && (await p.locator('[data-survey-results]').count()) === 0,
     '⑥ 서버가 설문 관리자로 인정하지 않으면 — 답이 하나도 안 보임')
   await ctx.close()
 }
 {
   const S6 = makeServer()
-  const { ctx, p } = await openStaff(S6, '/dev-requests', { w: 1280, scale: 'normal' })
+  const { ctx, p } = await openStaff(S6, '/dev-requests?tab=survey', { w: 1280, scale: 'normal' })
   await p.click('[data-survey-preview-link]')
   await p.waitForTimeout(900)
   ok((await p.locator('[data-survey-preview]').count()) === 1 && /저장되지 않습니다/.test(flat(await p.textContent('[data-survey-preview]'))), '⑥ 관리자 미리보기 — 「저장되지 않습니다」')
@@ -562,7 +583,7 @@ const S = makeServer()
   ok(S6.calls.filter((c) => /my_|open|save|submit/.test(c.fn)).length === 0, '⑥ 미리보기 — 서버에 아무것도 저장하지 않음')
   await p.click('[data-survey-preview-close]')
   await p.waitForTimeout(700)
-  ok(new URL(p.url()).pathname === '/dev-requests', '⑥ 미리보기 닫기 → 설문 관리 화면으로')
+  ok(new URL(p.url()).pathname === '/dev-requests' && (await p.locator('[data-survey-admin]').count()) === 1, '⑥ 미리보기 닫기 → 설문 관리 화면으로')
   await ctx.close()
 }
 

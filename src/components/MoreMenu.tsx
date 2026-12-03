@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Smartphone, ChevronDown, ChevronRight, ExternalLink, FileText, Lock, LogOut, Globe, Star, type LucideIcon } from 'lucide-react'
+import { Smartphone, ChevronDown, ChevronRight, ExternalLink, Lock, LogOut, Globe, type LucideIcon } from 'lucide-react'
 
 // 폐기물 적법처리 국가시스템 '올바로' (환경부/한국환경공단)
 const ALLBARO_URL = 'https://www.allbaro.or.kr/index.jsp'
@@ -16,10 +16,6 @@ import { PlannedPreview } from './PlannedPreview'
 import { canSendDevRequest } from '../lib/devRequests'
 import { icon3d } from '../lib/icons3d'
 import { COMPANY, SYSTEM_TAGLINE, SYSTEM_WORDMARK, SYSTEM_WORDMARK_TAIL } from '../lib/brand'
-import { BIZ_SURVEY_ENABLED, SURVEY_MENU_NAME, SURVEY_PATH } from '../lib/bizSurvey'
-import { BIZPLAN_MENU_NAME, BIZPLAN_PATH } from '../lib/bizPlan'
-import { useBizPlanMenu } from './bizPlan/useBizPlanMenu'
-import { useBizPlanTodo } from './bizPlan/useBizPlanTodo'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 더보기 메뉴 — 폰에서는 이곳이 목차 전부입니다
@@ -247,11 +243,6 @@ export function MoreMenu({
   const showVisitVideo = variant === 'mobile' && configured && canAccess(role, '/visit-video')
   //  계획 중 기능 — 묶음에 붙어 있던 것을 한 줄로 모읍니다(활용 계획을 볼 수 있는 계정만)
   const planned = showRoadmap ? groups.flatMap((g) => g.planned ?? []) : []
-  //  뉴본펭귄 사전 설문 (0145 · 임시) — 대표·관리자 · 사무실(이사님) 계정에게만, 맨 위에 눈에 띄게
-  const showSurvey = BIZ_SURVEY_ENABLED && (!configured || canAccess(role, SURVEY_PATH))
-  //  제출 예정 사업계획서 (0146) — 설문 바로 옆. 대표·관리자 · 참여자로 등록된 사무실 계정
-  const showBizPlan = useBizPlanMenu()
-  const bizTodo = useBizPlanTodo()
   function go(to: string) {
     onNavigate?.()
     navigate(to)
@@ -311,56 +302,8 @@ export function MoreMenu({
         </section>
       )}
 
-      {/*  ★ 뉴본펭귄 사전 설문 (0145 · 임시) — 대표님: 「별표든 글자색이든 더 눈에 띄게 · 시작하기 누르면 바로」.
-           두 분 중 한 분만 답하시면 됩니다. 링크 없이 이 단추로 바로 엽니다. */}
-      {showSurvey && (
-        <button
-          type="button"
-          data-more-survey
-          onClick={() => go(SURVEY_PATH)}
-          className="block w-full rounded-[20px] bg-gradient-to-br from-amber-100 via-amber-50 to-white p-3.5 text-left ring-2 ring-inset ring-amber-300 transition active:scale-[0.99]"
-        >
-          <span className="flex items-center gap-3">
-            <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-amber-400 text-white shadow-sm">
-              <Star size={22} strokeWidth={2.4} className="fill-white" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block break-keep text-[1.08rem] font-extrabold leading-snug text-amber-900">★ {SURVEY_MENU_NAME}</span>
-              <span className="mt-0.5 block break-keep text-[0.88rem] font-semibold text-navy-600">두 분 중 한 분만 답하시면 됩니다</span>
-            </span>
-          </span>
-          <span className="mt-3 flex min-h-[2.9rem] items-center justify-center gap-1.5 rounded-2xl bg-navy-900 text-[1rem] font-extrabold text-white">
-            시작하기 <ChevronRight size={18} strokeWidth={2.6} aria-hidden="true" />
-          </span>
-        </button>
-      )}
-
-      {/*  제출 예정 사업계획서 (0146) — 「뉴본펭귄 사전 설문」 바로 옆. 대표님 · 이사님이 폰에서 읽고 수정요청 */}
-      {showBizPlan && (
-        <button
-          type="button"
-          data-more-bizplan
-          onClick={() => go(BIZPLAN_PATH)}
-          className="block w-full rounded-[20px] bg-gradient-to-br from-teal-50 via-white to-white p-3.5 text-left ring-2 ring-inset ring-teal-200 transition active:scale-[0.99]"
-        >
-          <span className="flex items-center gap-3">
-            <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-teal-600 text-white shadow-sm">
-              <FileText size={22} strokeWidth={2.4} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block break-keep text-[1.08rem] font-extrabold leading-snug text-navy-900">{BIZPLAN_MENU_NAME}</span>
-              {bizTodo ? (
-                <span data-more-bizplan-todo={bizTodo.left} className="mt-1 inline-block break-keep rounded-full bg-amber-100 px-2.5 py-0.5 text-[0.88rem] font-extrabold text-amber-900 ring-1 ring-amber-300">
-                  {bizTodo.left > 0 ? `고르실 결정 ${bizTodo.left}개 남음` : `의견 조율 필요 ${bizTodo.split}개`}
-                </span>
-              ) : (
-                <span className="mt-0.5 block break-keep text-[0.88rem] font-semibold text-navy-600">신보 뉴본펭귄 · 함께 읽고 수정요청</span>
-              )}
-            </span>
-            <ChevronRight size={20} strokeWidth={2.6} className="shrink-0 text-teal-700" aria-hidden="true" />
-          </span>
-        </button>
-      )}
+      {/*  ★ 뉴본펭귄 사전 설문 · 제출 예정 사업계획서 — 2026-12 대표님 요청으로 더보기에서 내렸습니다.
+           설정 → 보관함(/settings#archive)에서 엽니다. 화면 · 자료는 그대로입니다. */}
 
       {/*  병원이 보는 화면 — 열리는 사람에게만 보입니다(현장 담당자에게는 안 나옵니다). */}
       <PortalSwitchButton compact className="w-full" label="병원이 보는 화면" />

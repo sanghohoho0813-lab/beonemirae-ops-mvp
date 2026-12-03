@@ -51,16 +51,18 @@ interface Item {
 }
 
 /**
- *  사용자 피드백 화면 — 위에 「★ 뉴본펭귄 사전 설문(임시 · 0144·0145) | 사용자 피드백」 두 칸.
- *  대표님: 「사용자 피드백보다 사전 설문을 먼저 뜨게 · 더 강조」 — 설문이 첫 칸이고 기본으로 열립니다.
- *  ⚠ 기존 피드백(FeedbackInbox)은 그대로입니다(?tab=feedback). 설문은 BIZ_SURVEY_ENABLED 로 통째로 숨깁니다.
+ *  사용자 피드백 화면 — 위에 「사용자 피드백 | ★ 뉴본펭귄 사전 설문 | 사업계획서 수정요청」 칸.
+ *  예전(0145)에는 설문이 첫 칸 · 기본이었습니다. 2026-12 대표님: 「설문 · 사업계획서는 당장 필요 없으니
+ *  안 보이게」 — 메뉴에서 내리면서 여기서도 기본을 「사용자 피드백」으로 돌렸습니다. 설문 칸은 그대로 있어
+ *  ?tab=survey 로 열립니다. 설문은 BIZ_SURVEY_ENABLED 로 통째로 숨깁니다.
  */
 export function DevRequests() {
   const [params, setParams] = useSearchParams()
   //  0146 — 「사업계획서 수정요청」 칸(?tab=bizplan). 참여자에게만 보이고, 자료는 서버가 거릅니다
   const showPlan = useBizPlanMenu()
   const tabParam = params.get('tab')
-  const view = showPlan && tabParam === 'bizplan' ? 'bizplan' : BIZ_SURVEY_ENABLED && tabParam !== 'feedback' ? 'survey' : 'feedback'
+  //  2026-12 — 설문 기간이 끝나 기본 칸을 「사용자 피드백」으로 (설문 칸은 ?tab=survey 로 그대로 열림)
+  const view = showPlan && tabParam === 'bizplan' ? 'bizplan' : BIZ_SURVEY_ENABLED && tabParam === 'survey' ? 'survey' : 'feedback'
   if (!BIZ_SURVEY_ENABLED && !showPlan) return <FeedbackInbox />
   return (
     <div>
@@ -68,8 +70,8 @@ export function DevRequests() {
         {(
           [
             //  줄이 넘치면 「★ 뉴본펭귄 / 사전 설문」으로 — 이름 중간(「사전 / 설문」)에서 끊기지 않게
-            ['survey', `★\u00a0${SURVEY_MENU_NAME.replace(/ (?=[^ ]+$)/, '\u00a0')}`],
             ['feedback', '사용자 피드백'],
+            ['survey', `★\u00a0${SURVEY_MENU_NAME.replace(/ (?=[^ ]+$)/, '\u00a0')}`],
             //  0146 — 기존 두 칸 순서는 그대로 두고 맨 뒤에 붙입니다
             ['bizplan', '사업계획서 수정요청'],
           ] as const
@@ -80,7 +82,7 @@ export function DevRequests() {
             role="tab"
             aria-selected={view === k}
             data-devreq-view={k}
-            onClick={() => setParams(k === 'survey' ? {} : { tab: k }, { replace: true })}
+            onClick={() => setParams(k === 'feedback' ? {} : { tab: k }, { replace: true })}
             className={`min-h-[44px] break-keep rounded-xl px-3 py-2 text-[1rem] font-extrabold transition max-sm:px-2 ${
               k === 'survey' ? 'flex-[1.6]' : 'flex-1'
             } ${

@@ -14,8 +14,6 @@ import {
   LogOut,
   HelpCircle,
   PlayCircle,
-  Star,
-  FileText,
   Building2,
   type LucideIcon,
 } from 'lucide-react'
@@ -80,10 +78,6 @@ import { portalPath } from '../lib/portalClient'
 import { phoneClientStore } from '../lib/deviceView'
 import { PhoneBandSlot } from './PhoneBand'
 import { icon3d } from '../lib/icons3d'
-import { BIZ_SURVEY_ENABLED, SURVEY_MENU_NAME, SURVEY_PATH } from '../lib/bizSurvey'
-import { BIZPLAN_MENU_NAME, BIZPLAN_PATH } from '../lib/bizPlan'
-import { useBizPlanMenu } from './bizPlan/useBizPlanMenu'
-import { useBizPlanTodo } from './bizPlan/useBizPlanTodo'
 import { WIDTH_CLASS, WidthToggle, loadWidth, type ContentWidth } from './WidthToggle'
 import { DeviceViewPanels, DeviceViewToggle, useDeviceView, useFrameRouteReport, useMedia } from './DeviceView'
 
@@ -476,12 +470,6 @@ function Sidebar() {
   //  신용보증기금 방문용 영상 (0130) — 대표님: 「PC 위쪽 단추도 내려 줘」(이제 필요 없어짐, 기능은 그대로).
   //  위쪽 도구 줄에서 여기 아래 바로가기 위 한 줄로 옮겼습니다. 규칙은 그대로 — 대표·이사님 계정만.
   const showVisitVideo = configured && canAccess(profile?.role ?? null, '/visit-video')
-  //  뉴본펭귄 사전 설문 (0145 · 임시) — 대표·관리자 · 사무실(이사님) 계정만
-  const showSurvey = BIZ_SURVEY_ENABLED && (!configured || canAccess(profile?.role ?? null, SURVEY_PATH))
-  //  제출 예정 사업계획서 (0146) — 설문 바로 아래. 대표·관리자 · 참여자로 등록된 사무실 계정
-  const showBizPlan = useBizPlanMenu()
-  //  결정할 분(대표님 · 이사님)에게 「결정 n」 — 들어가지 않아도 남은 것이 보이게
-  const bizTodo = useBizPlanTodo()
 
   return (
     /*  AX 3차 — 폭 336/392 → 288/304px. 메뉴가 한 줄이 되어 넓을 이유가 없어졌고,
@@ -524,47 +512,8 @@ function Sidebar() {
       {/*  병원이 보는 화면 — 어느 화면에서든 한 번에 (AX 디자인 2차 · 대표님 「전부 다」).
            열 수 없는 역할(현장)에게는 안에서 스스로 숨습니다. */}
       <PortalSwitchButton side />
-      {/*  ★ 뉴본펭귄 사전 설문 (0145 · 임시) — 대표·사무실 계정. 링크 없이 눌러서 바로 답합니다. */}
-      {showSurvey && (
-        <div data-hide-presenting className="contents">
-          <Link
-            to={SURVEY_PATH}
-            data-side-survey
-            className="group mx-2.5 mb-1.5 flex min-h-[44px] items-center gap-2.5 rounded-xl bg-amber-300/15 px-2.5 py-1.5 ring-1 ring-inset ring-amber-300/60 transition hover:bg-amber-300/25"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-navy-900">
-              <Star size={16} strokeWidth={2.4} className="fill-navy-900" />
-            </span>
-            <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[0.871rem] font-extrabold leading-tight text-amber-200">
-              ★ {SURVEY_MENU_NAME}
-            </span>
-            <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[0.78rem] font-extrabold text-navy-900">시작</span>
-          </Link>
-        </div>
-      )}
-      {showBizPlan && (
-        <div data-hide-presenting className="contents">
-          <Link
-            to={BIZPLAN_PATH}
-            data-side-bizplan
-            className="group mx-2.5 mb-1.5 flex min-h-[44px] items-center gap-2.5 rounded-xl bg-teal-300/10 px-2.5 py-1.5 ring-1 ring-inset ring-teal-300/50 transition hover:bg-teal-300/20"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-400 text-navy-900">
-              <FileText size={16} strokeWidth={2.4} />
-            </span>
-            <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[0.871rem] font-extrabold leading-tight text-teal-100">
-              {BIZPLAN_MENU_NAME}
-            </span>
-            {bizTodo ? (
-              <span data-bizplan-todo={bizTodo.left} className="shrink-0 whitespace-nowrap rounded-full bg-amber-400 px-2 py-0.5 text-[0.78rem] font-extrabold text-navy-900">
-                {bizTodo.left > 0 ? `결정 ${bizTodo.left}` : `조율 ${bizTodo.split}`}
-              </span>
-            ) : (
-              <span className="shrink-0 rounded-full bg-teal-400 px-2 py-0.5 text-[0.78rem] font-extrabold text-navy-900">열기</span>
-            )}
-          </Link>
-        </div>
-      )}
+      {/*  ★ 뉴본펭귄 사전 설문 · 제출 예정 사업계획서 — 2026-12 대표님: 「당장 필요 없으니 왼쪽 메뉴 ·
+           폰에서 안 보이게, 설정 깊숙이」. 화면 · 자료는 그대로이고 설정 → 보관함(/settings#archive)에서 엽니다. */}
 
       <nav className="flex-1 px-2.5">
         {groups.map((g) => (
@@ -707,7 +656,6 @@ function Sidebar() {
 function RailSidebar() {
   const { configured, role } = useAuth()
   const groups = useVisibleGroups()
-  const showBizPlan = useBizPlanMenu()
   const showPortal = !configured || canAccess(role, PORTAL_PREFIX)
   const lastClient = useSyncExternalStore(phoneClientStore.subscribe, phoneClientStore.get, () => '')
   const tile = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-[11px] transition'
@@ -718,11 +666,6 @@ function RailSidebar() {
         {showPortal && (
           <Link to={portalPath(lastClient || null)} title="병원이 보는 화면" aria-label="병원이 보는 화면" data-rail-portal className={`${tile} bg-teal-600/80 text-white hover:bg-teal-600`}>
             <Building2 size={18} strokeWidth={2.4} />
-          </Link>
-        )}
-        {showBizPlan && (
-          <Link to={BIZPLAN_PATH} title={BIZPLAN_MENU_NAME} aria-label={BIZPLAN_MENU_NAME} className={`${tile} text-teal-200 ring-1 ring-inset ring-teal-300/40 hover:bg-white/10`}>
-            <FileText size={18} strokeWidth={2.4} />
           </Link>
         )}
         {groups.map((g) => (
@@ -958,8 +901,6 @@ function BottomNav({
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const moreActive = moreOpen || MORE_PATHS.includes(pathname)
-  //  사업계획서 결정이 남았으면 더보기에 작은 숫자 (대표님 · 이사님은 주로 폰)
-  const bizTodo = useBizPlanTodo()
 
   return (
     <nav
@@ -984,7 +925,7 @@ function BottomNav({
             />
           )
         })}
-        <NavTab active={moreActive} icon={MoreHorizontal} img={tabImg('more')} label="더보기" onClick={onMore} dot={bizTodo ? String(bizTodo.left || bizTodo.split) : undefined} />
+        <NavTab active={moreActive} icon={MoreHorizontal} img={tabImg('more')} label="더보기" onClick={onMore} />
       </div>
     </nav>
   )

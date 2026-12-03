@@ -303,7 +303,9 @@ const S = makeServer()
   await ctx.close()
 }
 
-// ═══ 3b. 메뉴 알림 — 「결정 n개 남음」 (들어가지 않아도 보이게) ═══════════════════════
+// ═══ 3b. 「결정 n개 남음」 — 2026-12 부터 설정 → 보관함에서만 ═══════════════════════
+//   예전에는 왼쪽 메뉴 · 폰 더보기 · 아래 탭에 숫자가 떴습니다. 대표님: 「당장 필요 없으니 메뉴 · 폰에서 안 보이게,
+//   설정 깊숙이」 — 메뉴에서 내리면서 숫자도 보관함 칸으로 옮겼습니다. 메뉴가 없으니 다른 화면에서는 서버에 묻지도 않습니다.
 //   지금: 대표님 3개(시나리오 · 기존 사업 직접 입력 · 부가 기능 추후) · 이사님 1개(시나리오) 고름 — 6개 중
 //   ⚠ 뒤 절(4~)이 쓰는 서버(S)는 건드리지 않게 결정 기록만 옮긴 따로 서버(S3)에서 봅니다.
 const S3 = makeServer()
@@ -311,33 +313,53 @@ S3.decisions = JSON.parse(JSON.stringify(S.decisions))
 {
   const S = S3
   const { ctx, p } = await open(S, 'ceo', '/', 1440)
-  ok((await p.getAttribute('[data-side-bizplan] [data-bizplan-todo]', 'data-bizplan-todo')) === '3' && (await text(p, '[data-side-bizplan]')).includes('결정 3'), '3b 대표님 PC — 왼쪽 메뉴 사업계획서에 「결정 3」 (6개 중 3개 고름)')
+  ok((await p.locator('[data-side-bizplan], [data-bizplan-todo]').count()) === 0, '3b 대표님 PC — 왼쪽 메뉴에 사업계획서 · 숫자 없음')
+  ok(!S.calls.some((c) => c.fn === 'bizplan_strategy_open'), '3b 메뉴에서 내렸으니 첫 화면에서는 서버에 묻지도 않음')
+  //  설정은 「관리」 묶음 안(접혀 있을 수 있음) — 앱 안에서 주소만 바꿉니다(새로 고침 없이)
+  const spa = (path) => p.evaluate((to) => { history.pushState({}, '', to); dispatchEvent(new PopStateEvent('popstate')) }, path)
+  await spa('/settings'); await p.waitForTimeout(1500)
+  ok((await p.getAttribute('[data-archive-bizplan-todo]', 'data-archive-bizplan-todo')) === '3' && (await text(p, '[data-archive-bizplan]')).includes('고르실 결정 3개 남음'),
+    '3b 설정 → 보관함 — 「고르실 결정 3개 남음」 (6개 중 3개 고름)')
   const calls = S.calls.filter((c) => c.fn === 'bizplan_strategy_open').length
   await p.locator('[data-app-sidebar] a[href="/clients"]').first().click(); await p.waitForTimeout(800)
-  ok(S.calls.filter((c) => c.fn === 'bizplan_strategy_open').length === calls, '3b 화면을 옮겨도 다시 묻지 않음 (이 탭에 3분 기억)')
+  await spa('/settings'); await p.waitForTimeout(1200)
+  ok(S.calls.filter((c) => c.fn === 'bizplan_strategy_open').length === calls, '3b 화면을 옮겼다 돌아와도 다시 묻지 않음 (이 탭에 3분 기억)')
+  await shot(p, 'st_archive_todo')
+  //  결정을 하나 더 남기고 돌아오면 숫자가 줄어듦 (기억해 둔 옛 숫자를 쓰지 않음)
+  await p.click('[data-archive-bizplan]'); await p.waitForTimeout(1200)
+  await p.click('[data-bizplan-tab="strategy"]'); await p.waitForTimeout(600)
+  await p.click('[data-strategy-sec="decisions"]'); await p.waitForTimeout(600)
+  const key = await p.evaluate(() => [...document.querySelectorAll('[data-decision]')].map((e) => e.getAttribute('data-decision')).find((k) => !['scenario', 'legacy', 'ai'].includes(k)))
+  await p.locator(`[data-decision="${key}"] [data-decide-later]`).click(); await p.waitForTimeout(700)
+  await p.locator('[data-bizplan-exit]').first().click(); await p.waitForTimeout(1500)
+  ok(new URL(p.url()).pathname === '/settings' && (await p.getAttribute('[data-archive-bizplan-todo]', 'data-archive-bizplan-todo')) === '2',
+    '3b 결정 남기고 돌아오면 보관함 숫자 2 (바로 다시 셈)', `${key} · ${await p.getAttribute('[data-archive-bizplan-todo]', 'data-archive-bizplan-todo')}`)
   await ctx.close()
 }
 {
   const S = S3
+  //  S3 는 위 대표님 절과 같은 서버라 그 기록이 남아 있습니다 — 이 절에서 늘어난 것만 셉니다
+  const before = S.calls.filter((c) => c.fn === 'bizplan_strategy_open').length
   const { ctx, p } = await open(S, 'dir', '/')
-  ok((await text(p, '[data-nav-dot]')) === '5', '3b 이사님 폰 — 아래 「더보기」에 5', await text(p, '[data-nav-dot]'))
+  ok((await p.locator('[data-nav-dot]').count()) === 0, '3b 이사님 폰 — 아래 「더보기」에 숫자 없음 (메뉴에서 내림)')
   await p.locator('[data-nav-tab="더보기"]').click(); await p.waitForTimeout(600)
-  ok((await text(p, '[data-more-bizplan-todo]')).includes('고르실 결정 5개 남음'), '3b 더보기 — 「고르실 결정 5개 남음」')
+  ok((await p.locator('[data-more-bizplan], [data-more-bizplan-todo], [data-more-survey]').count()) === 0, '3b 더보기 — 사업계획서 · 설문 단추 없음')
+  ok(S.calls.filter((c) => c.fn === 'bizplan_strategy_open').length === before, '3b 이사님 — 서버에 묻지도 않음')
   const m = await measure(p)
   ok(!m.overflow && m.small.length === 0, '3b 폰 더보기 — 가로 밀림 · 작은 단추 없음', m.small.join(','))
-  await shot(p, 'st_phone_more_todo')
-  //  결정을 하나 더 남기고 돌아오면 숫자가 줄어듦 (기억해 둔 옛 숫자를 쓰지 않음)
-  await p.locator('[data-more-bizplan]').click(); await p.waitForTimeout(1200)
+  await shot(p, 'st_phone_more_clean')
+  //  사무실 계정은 설정이 없습니다(관리자 전용) — 주소로 열면 예전 그대로 결정할 수 있음
+  await p.goto(`${W.BASE}/bizplan`); await p.waitForTimeout(1200)
   await p.click('[data-bizplan-tab="strategy"]'); await p.waitForTimeout(600)
   await p.click('[data-strategy-sec="decisions"]'); await p.waitForTimeout(600)
   await decide(p, 'legacy', 'x13')
-  await p.locator('[data-bizplan-exit]').first().click(); await p.waitForTimeout(1500)
-  ok((await text(p, '[data-nav-dot]')) === '4', '3b 결정 남기고 돌아오면 4 (바로 다시 셈)', await text(p, '[data-nav-dot]'))
+  ok(S.decisions.some((d) => d.profile_id === 'dir-id' && d.key === 'legacy' && d.choice === 'x13'), '3b 이사님 — 주소로 열어 결정하면 그대로 저장')
   await ctx.close()
 }
 {
-  const { ctx, p } = await open(S3, 'dev', '/', 1440)
-  ok((await p.locator('[data-side-bizplan]').count()) === 1 && (await p.locator('[data-bizplan-todo]').count()) === 0, '3b 담당 — 결정할 분이 아니라 숫자 없음 (「열기」 그대로)')
+  const { ctx, p } = await open(S3, 'dev', '/settings', 1440)
+  await p.waitForTimeout(1200)
+  ok((await p.locator('[data-archive-bizplan]').count()) === 1 && (await p.locator('[data-archive-bizplan-todo]').count()) === 0, '3b 담당 — 보관함에 사업계획서 · 결정할 분이 아니라 숫자 없음')
   await ctx.close()
 }
 

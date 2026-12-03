@@ -201,11 +201,12 @@ const measure = (p, scope) =>
   }, scope)
 
 // ═══ 1. 누가 보나 — 메뉴 단추 · 화면 ═══════════════════════════════════════════
+//   2026-12 — 대표님: 「당장 필요 없으니 왼쪽 메뉴 · 폰에서 안 보이게, 설정 깊숙이」. 메뉴(왼쪽 · 더보기)에서는
+//   내렸고 설정 → 보관함(관리자)에서만 엽니다. 화면 · 서버 권한은 그대로 — 주소로 열면 예전 그대로입니다.
 {
   const S = makeServer()
   const { ctx, p } = await openStaff(S, '/more', { role: 'office' })
-  ok((await p.locator('[data-more-bizplan]').count()) === 0, '1 사무실 · 등록 전 — 더보기에 단추 없음')
-  ok((await p.locator('[data-more-survey]').count()) === 1, '1 사전 설문 단추는 그대로')
+  ok((await p.locator('[data-more-bizplan], [data-more-survey]').count()) === 0, '1 사무실 · 등록 전 — 더보기에 사업계획서 · 설문 단추 없음')
   await p.goto(`${W.BASE}/bizplan`); await p.waitForTimeout(1200)
   ok((await p.getAttribute('[data-bizplan-fail]', 'data-bizplan-fail')) === 'denied', '1 사무실 · 등록 전 — 주소로 열어도 서버가 막음')
   await ctx.close()
@@ -214,12 +215,9 @@ const measure = (p, scope) =>
   const S = makeServer()
   S.members.office = 'reviewer'
   const { ctx, p } = await openStaff(S, '/more', { role: 'office' })
-  ok((await p.locator('[data-more-bizplan]').count()) === 1, '1 사무실 · 참여자 — 더보기에 「제출 예정 사업계획서」')
-  const order = await p.evaluate(() => {
-    const a = document.querySelector('[data-more-survey]'); const c = document.querySelector('[data-more-bizplan]')
-    return !!(a && c && a.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)
-  })
-  ok(order, '1 설문 바로 다음 자리')
+  ok((await p.locator('[data-more-bizplan]').count()) === 0, '1 사무실 · 참여자 — 더보기에도 단추 없음 (메뉴에서 내림)')
+  await p.goto(`${W.BASE}/bizplan`); await p.waitForTimeout(1200)
+  ok((await p.locator('[data-bizplan-page]').count()) === 1, '1 사무실 · 참여자 — 주소로 열면 예전 그대로 열림')
   await ctx.close()
 }
 {
@@ -240,7 +238,12 @@ const measure = (p, scope) =>
 {
   const S = makeServer()
   const { ctx, p } = await openStaff(S, '/', { role: 'admin', w: 1440, scale: 'normal' })
-  ok((await p.locator('[data-side-bizplan]').count()) === 1, '1 PC 사이드바 — 설문 아래 사업계획서')
+  ok((await p.locator('[data-side-bizplan], [data-side-survey]').count()) === 0, '1 PC 왼쪽 메뉴 — 사업계획서 · 설문 없음')
+  await p.goto(`${W.BASE}/settings`); await p.waitForTimeout(1500)
+  ok((await p.locator('[data-settings-archive] [data-archive-bizplan]').count()) === 1 && (await p.locator('[data-settings-archive] [data-archive-survey]').count()) === 1,
+    '1 PC 설정 → 보관함에 사업계획서 · 설문')
+  await p.click('[data-archive-bizplan]'); await p.waitForTimeout(1200)
+  ok(new URL(p.url()).pathname === '/bizplan' && (await p.locator('[data-bizplan-page]').count()) === 1, '1 보관함에서 누르면 사업계획서가 열림')
   await ctx.close()
 }
 
@@ -487,7 +490,7 @@ S.members.admin = 'editor'
 // ═══ 5. 사용자 피드백 › 사업계획서 수정요청 ════════════════════════════════════════
 {
   const { ctx, p } = await openStaff(S, '/dev-requests?tab=bizplan', { role: 'admin', w: 390 })
-  ok((await p.locator('[data-devreq-view]').count()) === 3, '5 요청함 칸 셋 (설문 · 사업계획서 · 피드백)')
+  ok((await p.locator('[data-devreq-view]').count()) === 3, '5 요청함 칸 셋 (피드백 · 설문 · 사업계획서)')
   ok((await p.locator('[data-devreq-bizplan] [data-bizplan-inbox]').count()) === 1, '5 사업계획서 수정요청 목록')
   await p.click('[data-inbox-view="전체"]'); await p.waitForTimeout(200)
   await p.click('[data-request-go]'); await p.waitForTimeout(1200)
@@ -498,9 +501,10 @@ S.members.admin = 'editor'
 {
   const S2 = makeServer()
   const { ctx, p } = await openStaff(S2, '/dev-requests', { role: 'admin', w: 1280, scale: 'normal' })
-  ok((await p.getAttribute('[data-devreq-view="survey"]', 'aria-selected')) === 'true', '5 기본 칸은 여전히 사전 설문')
-  await p.click('[data-devreq-view="feedback"]'); await p.waitForTimeout(400)
-  ok(p.url().includes('tab=feedback'), '5 피드백 칸 그대로')
+  //  2026-12 — 설문 기간이 끝나 기본 칸을 사용자 피드백으로 돌렸습니다
+  ok((await p.getAttribute('[data-devreq-view="feedback"]', 'aria-selected')) === 'true', '5 기본 칸은 사용자 피드백 (2026-12)')
+  await p.click('[data-devreq-view="survey"]'); await p.waitForTimeout(400)
+  ok(p.url().includes('tab=survey'), '5 설문 칸은 그대로 (?tab=survey)')
   await ctx.close()
 }
 

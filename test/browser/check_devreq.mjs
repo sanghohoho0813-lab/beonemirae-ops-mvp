@@ -486,7 +486,7 @@ for (const w of [360, 390, 430]) {
     status: '접수', admin_note: '', handled_at: null,
   })
 
-  //  0145 — 이 화면의 첫 칸은 「★ 뉴본펭귄 사전 설문」입니다. 피드백은 두 번째 칸(?tab=feedback).
+  //  2026-12 — 이 화면의 기본 칸은 다시 「사용자 피드백」입니다(설문은 ?tab=survey). ?tab=feedback 도 그대로 피드백.
   const { ctx, p } = await open('admin', '00000000-0000-0000-0000-0000000000ad', '송대표', { path: '/dev-requests?tab=feedback' })
   const body = flat(await p.textContent('main'))
 

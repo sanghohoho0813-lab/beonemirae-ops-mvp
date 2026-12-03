@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   History,
   Stethoscope,
+  Archive,
 } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
@@ -47,6 +48,7 @@ import { downloadSnapshot, extrasFailed, snapshotRowCount, snapshotSummary, SNAP
 import { rawSnapshot, recordSnapshot } from '../lib/repo'
 import { HealthCard } from '../components/HealthCard'
 import { KeepaliveCard } from '../components/KeepaliveCard'
+import { ArchiveLinks, useArchiveItems } from '../components/ArchiveCard'
 import { BackupLastNote, refreshLastSnapshot } from '../components/BackupReminder'
 import { ErrorLogCard } from '../components/ErrorLogCard'
 import { StaffCard } from '../components/StaffCard'
@@ -238,7 +240,7 @@ function PhoneFold({
 //   · PC 는 예전 그대로 카드가 다 펼쳐져 있습니다.
 // ─────────────────────────────────────────────────────────────────────────────
 
-type TileGroup = 'view' | 'work' | 'data' | 'ax' | 'mode'
+type TileGroup = 'view' | 'work' | 'data' | 'ax' | 'mode' | 'archive'
 type TileSpec = { group: TileGroup; short: string }
 type TileReg = TileSpec & { key: string; icon: LucideIcon }
 
@@ -248,6 +250,8 @@ const TILE_GROUPS: { id: TileGroup; title: string; dot: string; tile: string }[]
   { id: 'data', title: '데이터 · 시스템', dot: 'bg-emerald-500', tile: 'bg-emerald-50 text-emerald-700' },
   { id: 'ax', title: 'AX 실증', dot: 'bg-orange-500', tile: 'bg-orange-50 text-orange-700' },
   { id: 'mode', title: '운영 모드', dot: 'bg-rose-500', tile: 'bg-rose-50 text-rose-600' },
+  //  2026-12 — 지금은 안 쓰는 화면(뉴본펭귄 사전 설문 · 제출 예정 사업계획서). 맨 아래에 둡니다.
+  { id: 'archive', title: '보관함', dot: 'bg-slate-400', tile: 'bg-slate-100 text-slate-600' },
 ]
 
 //  칸 순서 — 자주 여는 것부터
@@ -257,6 +261,7 @@ const TILE_ORDER = [
   'backup', 'export', 'clientset', 'import-local', 'sysinfo', 'health', 'live',
   'baseline', 'ops-changes',
   'mode', 'demo', 'reset',
+  'archive',
 ]
 
 const SetNavCtx = createContext<{
@@ -349,6 +354,8 @@ export function Settings() {
   } = useData()
   const { mode, profile, role } = useAuth()
   const live = mode === 'live'
+  //  보관함(2026-12) — 메뉴에서 내린 설문 · 사업계획서. 보일 것이 없는 계정에게는 칸도 없습니다
+  const archive = useArchiveItems()
   const demoActive = data.demoSession?.active !== false
   const navigate = useNavigate()
 
@@ -1167,6 +1174,21 @@ export function Settings() {
             </button>
             <p className="t-muted mt-3">실행 전에 위의 「전체 데이터 JSON 내보내기」로 백업하는 것을 권장합니다.</p>
           </SettingCard>
+          )}
+
+          {/*  보관함 — 2026-12 대표님: 「사전 설문 · 사업계획서는 당장 필요 없으니 설정 깊숙이」.
+               메뉴에서는 내렸고 여기서만 엽니다. 지운 것이 아니라 자료 · 주소 · 권한은 그대로입니다. */}
+          {(archive.survey || archive.bizPlan) && (
+            <SettingCard
+              icon={Archive}
+              anchor="archive"
+              tile={{ group: 'archive', short: '보관함' }}
+              hook={{ 'data-settings-archive': '' }}
+              title="보관함 — 지금은 안 쓰는 화면"
+              desc="신보 제출 때 쓰던 화면입니다. 메뉴에서만 내렸고, 자료는 그대로 있어 여기서 언제든 다시 엽니다."
+            >
+              <ArchiveLinks survey={archive.survey} bizPlan={archive.bizPlan} />
+            </SettingCard>
           )}
         </div>
       </div>

@@ -31,7 +31,7 @@ export function BizSurveyPreview() {
       onChange={setAnswers}
       onSubmit={async () => setSubmitted(true)}
       preview
-      onExit={() => navigate('/dev-requests')}
+      onExit={() => navigate('/dev-requests?tab=survey')}
     />
   )
 }
