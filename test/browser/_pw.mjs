@@ -59,6 +59,25 @@ if (!chromium_) {
   throw new Error('playwright 는 찾았는데 chromium 이 없습니다 — 설치가 깨졌을 수 있습니다.')
 }
 /**
+ *  브라우저 시계를 그 시각으로 옮깁니다 — 검사 쪽 Node 시계를 옮겨 둔 채로(fake_now.mjs) 불러도 맞게.
+ *
+ *  ⚠ Playwright 의 clock.install 은 안에서 **Node 의 Date** 를 씁니다. fake_now.mjs 가 Node 시계를 옮겨 두면
+ *    그 계산이 어긋나, 옮길 시각이 실제보다 **과거**일 때 브라우저가 실제 시각으로 돌아갑니다(2026-12 에 확인 —
+ *    미래 날짜만 돌리던 11월에는 드러나지 않았습니다). 그래서 부르는 동안만 Node 의 진짜 Date 를 돌려놓습니다.
+ */
+export async function installClock(ctx, time) {
+  const Shifted = globalThis.Date
+  const proto = Object.getPrototypeOf(Shifted)
+  const Real = proto && proto !== Function.prototype && proto.name === 'Date' ? proto : Shifted
+  const t = typeof time === 'number' ? time : new Shifted(time).getTime()
+  globalThis.Date = Real
+  try {
+    await ctx.clock.install({ time: t })
+  } finally {
+    globalThis.Date = Shifted
+  }
+}
+/**
  *  FAKE_NOW 가 있으면(날짜 경계 점검 — fake_now.mjs) 새로 여는 브라우저 창마다 시계를 그 시각으로 옮깁니다.
  *  검사 쪽 Node 시계는 `node --import ./fake_now.mjs` 로 같은 시각입니다. 없으면 아무것도 안 바꿉니다.
  */
@@ -68,7 +87,7 @@ function withFakeClock(type) {
     const open = br.newContext.bind(br)
     br.newContext = async (...a) => {
       const ctx = await open(...a)
-      try { await ctx.clock.install({ time: Date.now() }) } catch { /* 이미 시계를 옮긴 검사 */ }
+      try { await installClock(ctx, Date.now()) } catch { /* 이미 시계를 옮긴 검사 */ }
       return ctx
     }
     br.newPage = async (o) => (await br.newContext(o)).newPage()

@@ -35,7 +35,7 @@ if (!FAKE_NOW) {
   process.exit(failed ? 1 : 0)
 }
 
-const { chromium, EXEC } = await import('./_pw.mjs')
+const { chromium, EXEC, installClock } = await import('./_pw.mjs')
 const W = await import('./walk_lib.mjs')
 const F = await import('./perf_fixtures.mjs')
 
@@ -52,7 +52,7 @@ ok(F.TODAY === kst, '공용 자료의 오늘도 같은 날', `${F.TODAY} · ${ks
 async function open(role, path, w = 1440) {
   const state = { reqs: 0, writes: [], profile: { ...W.profileFor(role), font_scale: 'normal' }, schemaVersion: 87 }
   const ctx = await b.newContext({ viewport: { width: w, height: 900 }, isMobile: w < 700, hasTouch: w < 700, timezoneId: 'Asia/Seoul' })
-  await ctx.clock.install({ time: new Date(FAKE_NOW) })
+  await installClock(ctx, new Date(FAKE_NOW).getTime())
   W.wire(ctx, state)
   const p = await ctx.newPage()
   const errors = []
