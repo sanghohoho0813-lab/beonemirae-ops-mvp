@@ -36,6 +36,7 @@ import type {
 import { DEFAULT_OFFICE_STOCK, EMPTY_BASELINE, EMPTY_EXPERIMENT } from '../types'
 import { supabase, withRetry, missingName } from './supabase'
 import type { CollectionCompletionInput } from './collection'
+import type { TaxIssue } from './taxIssues'
 import { EXTRA_ROW_TABLES, SNAPSHOT_EXTRAS, SNAPSHOT_TABLES, buildSnapshot, extrasFailed, snapshotRowCount, snapshotSummary, type Snapshot, type SnapshotExtra, type SnapshotExtraSkipped } from './snapshot'
 import { clientNameKey } from './clientName'
 import type { TaxFiling } from './taxBase'
@@ -1303,6 +1304,62 @@ export async function setMonthCloseMark(
   const { error } = await sb.rpc('set_month_close_mark', {
     p_month: month, p_step: step, p_done: done, p_note: note,
   })
+  if (error) throw new Error(error.message)
+}
+
+// ── 세금계산서 거래처별 발행 기록 (0152) ─────────────────────────────────────
+//
+//  표는 대표 · 사무실만 읽고, 쓰기는 서버 함수로만 합니다. 금액은 서버가 다시 셉니다 —
+//  화면이 보낸 공급가액 · 세액이 지금 청구와 1원이라도 다르면 거절합니다.
+
+/** 그 달의 발행 기록 (취소한 것 포함). 표가 없으면(PROPOSAL_0152 전) 'missing' */
+export async function loadTaxIssues(month: string): Promise<TaxIssue[] | 'missing'> {
+  const sb = need()
+  const { data, error } = await sb.from('tax_invoice_issues').select('*').eq('billing_month', month).order('recorded_at')
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01' || /Could not find the table|does not exist/i.test(error.message)) return 'missing'
+    throw new Error(error.message)
+  }
+  return (data ?? []).map((r: Row): TaxIssue => ({
+    id: Number(r.id),
+    paymentId: r.payment_id,
+    clientId: r.client_id ?? null,
+    clientName: r.client_name ?? '',
+    billingMonth: r.billing_month,
+    billed: Number(r.billed),
+    supply: Number(r.supply),
+    vat: Number(r.vat),
+    total: Number(r.total),
+    issuedOn: r.issued_on,
+    ntsNo: r.nts_no ?? '',
+    method: r.method === 'api' ? 'api' : 'hometax',
+    memo: r.memo ?? '',
+    recordedName: r.recorded_name ?? '',
+    recordedAt: r.recorded_at ?? '',
+    voidedAt: r.voided_at ?? null,
+    voidedName: r.voided_name ?? '',
+    voidReason: r.void_reason ?? '',
+  }))
+}
+
+/** 「발행했어요」 — 같은 내용을 다시 보내도 한 줄 그대로(서버가 막음) */
+export async function recordTaxIssue(input: { paymentId: string; issuedOn: string; supply: number; vat: number; ntsNo: string }): Promise<void> {
+  const sb = need()
+  const { error } = await sb.rpc('tax_invoice_record', {
+    p_payment_id: input.paymentId,
+    p_issued_on: input.issuedOn,
+    p_supply: input.supply,
+    p_vat: input.vat,
+    p_nts_no: input.ntsNo,
+    p_memo: '',
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** 기록 취소 (수정발행 · 잘못 누름) — 까닭 필수, 줄은 남습니다 */
+export async function voidTaxIssue(id: number, reason: string): Promise<void> {
+  const sb = need()
+  const { error } = await sb.rpc('tax_invoice_void', { p_id: id, p_reason: reason })
   if (error) throw new Error(error.message)
 }
 

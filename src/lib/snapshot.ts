@@ -105,6 +105,8 @@ export const SNAPSHOT_TABLES: SnapshotTable[] = [
   { name: 'dispatch_decisions', label: '배차 결정 기록', order: 'id', core: false, optional: 'PROPOSAL_0106_evidence.sql' },
   { name: 'recommendation_views', label: '추천 노출 기록', order: 'id', core: false, optional: 'PROPOSAL_0106_evidence.sql' },
   { name: 'ai_calls', label: 'AI 호출 기록', order: 'id', core: false, optional: 'PROPOSAL_0106_evidence.sql' },
+  //  0152 — 세금계산서 거래처별 발행 기록. 청구(payments)를 가리키므로 그 뒤입니다
+  { name: 'tax_invoice_issues', label: '세금계산서 발행 기록', order: 'id', core: false, optional: 'PROPOSAL_0152_tax_invoice_issues.sql' },
 ]
 
 /**
@@ -140,6 +142,7 @@ export const PROFILE_REFS: Record<string, string[]> = {
   dispatch_decisions: ['decided_by'],
   recommendation_views: ['viewer_id'],
   ai_calls: ['actor_id'],
+  tax_invoice_issues: ['recorded_by', 'voided_by'],
 }
 
 /**

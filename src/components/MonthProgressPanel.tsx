@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext'
 import { setMonthCloseMark } from '../lib/repo'
 import { won } from '../lib/format'
 import { ExpandableSection } from './ui'
+import { useTaxIssues } from './useTaxIssues'
 import type { MonthCloseStep } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -204,7 +205,9 @@ function MarkBox({ month }: { month: string }) {
 
 export function MonthProgressPanel({ month }: { month: string }) {
   const { data } = useData()
-  const p = monthProgress(data, month)
+  //  0152 — 거래처별 세금계산서 발행 기록이 있으면 그것으로 셉니다
+  const tax = useTaxIssues(month)
+  const p = monthProgress(data, month, tax.state === 'ready' ? tax.issues : undefined)
 
   return (
     <section data-progress-panel>

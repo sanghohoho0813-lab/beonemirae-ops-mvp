@@ -24,7 +24,7 @@ const ROOT = new URL('../../', import.meta.url).pathname
 const HERE = new URL('.', import.meta.url).pathname
 const PROPOSALS = ['0066_client_facts', '0067_field_schedule', '0070_ops_setup', '0073_day_close', '0074_amend',
   '0075_supply_items', '0076_snooze_who', '0077_schedule_origin', '0079_stock_items', '0083_customer_platform',
-  '0087_request_detail', '0106_evidence', '0108_ax_coach', '0122_pilot_clients', '0123_pilot_start']
+  '0087_request_detail', '0106_evidence', '0108_ax_coach', '0122_pilot_clients', '0123_pilot_start', '0152_tax_invoice_issues']
 
 const PSQL = (db) => ['-u', 'pgtest', 'psql', '-h', '/var/tmp/pgt', '-p', '55432', '-U', 'postgres', '-d', db]
 const P = (db, sql) => execFileSync('sudo', [...PSQL(db), '-qtA', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' }).trim()
@@ -59,10 +59,10 @@ const setup = (db, withProposals) => {
 
 // ── 1. 원본 — 마이그레이션 + proposals, 그리고 그 표들의 자료 ──────────────────
 setup(SRC, true)
-const OPTIONAL = ['item_buckets', 'office_stock_items', 'client_inquiries', 'ops_changes', 'dispatch_decisions', 'recommendation_views', 'ai_calls']
+const OPTIONAL = ['item_buckets', 'office_stock_items', 'client_inquiries', 'ops_changes', 'dispatch_decisions', 'recommendation_views', 'ai_calls', 'tax_invoice_issues']
 const BOUND = ['day_closes', 'ax_coach_missions', 'vehicle_reservations']
-ok(src(`select count(*) from unnest(array['${[...OPTIONAL, ...BOUND].join("','")}']) t where to_regclass('public.' || t) is not null`) === '10',
-  'proposals 를 실행한 DB 에 나중에 더한 표 10개가 있음')
+ok(src(`select count(*) from unnest(array['${[...OPTIONAL, ...BOUND].join("','")}']) t where to_regclass('public.' || t) is not null`) === '11',
+  'proposals 를 실행한 DB 에 나중에 더한 표 11개가 있음')
 
 const mk = (email, role, name) => {
   src(`insert into auth.users (id, email) values (gen_random_uuid(), '${email}') on conflict (email) do nothing`)
@@ -98,6 +98,16 @@ src(`insert into public.recommendation_views (client_id, shown_on, viewer_id, vi
 src(`insert into public.ai_calls (kind, input, output, model, ok, error, ms, actor_id, actor_name, edited, edited_note) values
        ('request_triage','가상 요청 글','{"topic":"자재","urgent":false}'::jsonb,'가상-모델',true,'',812,'${ADMIN}','관리자',true,'주제 고침'),
        ('request_triage','실패한 호출',null,'가상-모델',false,'timeout',30000,null,'',false,'')`)
+//  세금계산서 발행 기록 (0152) — 실제 함수로 넣습니다(서버가 금액을 다시 셈). 하나는 취소까지
+src(`update public.clients set vat_mode = '별도' where id = '${CID}'`)
+const PAY = src(`insert into public.payments (client_id, billing_month, amount, status) values ('${CID}', to_char((now() at time zone 'Asia/Seoul') - interval '1 month', 'YYYY-MM'), 1234567, '미수금') returning id`).split('\n')[0]
+const PAY2 = src(`insert into public.payments (client_id, billing_month, amount, status) values ('${CID}', to_char((now() at time zone 'Asia/Seoul') - interval '1 month', 'YYYY-MM'), 880000, '미수금') returning id`).split('\n')[0]
+const asAdmin = (sql) => src(`set local role authenticated; set local request.jwt.claims = '{"sub":"${ADMIN}","role":"authenticated"}'; ${sql}`)
+asAdmin(`select public.tax_invoice_record('${PAY}', (now() at time zone 'Asia/Seoul')::date, 1234567, 123457, '20261210-41000013-00000123', '')`)
+asAdmin(`select public.tax_invoice_void((select id from public.tax_invoice_issues where payment_id = '${PAY}'), '금액 변경으로 수정발행')`)
+asAdmin(`select public.tax_invoice_record('${PAY}', (now() at time zone 'Asia/Seoul')::date, 1234567, 123457, '', '')`)
+asAdmin(`select public.tax_invoice_record('${PAY2}', (now() at time zone 'Asia/Seoul')::date, 880000, 88000, '', '')`)
+
 //  계정에 묶인 표 — 「누구의 것」인 칸이 비울 수 없는 칸
 src(`insert into public.day_closes (profile_id, profile_name, date, note, summary) values ('${FIELD}','기사','2026-09-04','이상 없음','{"done":7}'::jsonb)`)
 src(`insert into public.ax_coach_missions (mission_key, evidence_area, issued_by, issued_name, issued_role, verified_at, verified_what)
@@ -111,7 +121,7 @@ execFileSync(join(ROOT, 'node_modules/.bin/esbuild'),
   { encoding: 'utf8', cwd: ROOT })
 const { SNAPSHOT_TABLES, SNAPSHOT_EXTRAS, EXTRA_ROW_TABLES, buildSnapshot } = await import(join(work, 'snapshot.mjs'))
 
-ok(OPTIONAL.every((n) => SNAPSHOT_TABLES.some((t) => t.name === n && t.optional)), '스냅샷 표 목록에 나중에 더한 표 7개가 들어 있음 (optional · 만드는 파일 이름과 함께)')
+ok(OPTIONAL.every((n) => SNAPSHOT_TABLES.some((t) => t.name === n && t.optional)), '스냅샷 표 목록에 나중에 더한 표 8개가 들어 있음 (optional · 만드는 파일 이름과 함께)')
 ok(BOUND.every((n) => EXTRA_ROW_TABLES[n] && SNAPSHOT_EXTRAS.some((x) => x.name === n)), '계정에 묶인 표 3개는 보관용 사본 목록에')
 ok(BOUND.every((n) => !SNAPSHOT_TABLES.some((t) => t.name === n)), '계정에 묶인 표는 복구 대상 목록에 없음 (없는 계정을 가리키게 되므로)')
 
@@ -123,13 +133,15 @@ const snap = buildSnapshot({ tables, unreadable: [], absent: [], schemaVersion: 
 const snapPath = join(work, 'snapshot.json')
 writeFileSync(snapPath, JSON.stringify(snap))
 
-ok(OPTIONAL.every((n) => snap.order.includes(n)), '스냅샷 복구 순서에 7개가 모두 들어감')
+ok(OPTIONAL.every((n) => snap.order.includes(n)), '스냅샷 복구 순서에 8개가 모두 들어감')
 ok(snap.order.indexOf('item_buckets') < snap.order.indexOf('office_stock_items') && snap.order.indexOf('clients') < snap.order.indexOf('client_inquiries'),
   '가리키는 표가 먼저 (품목 구분 → 품목별 재고 · 거래처 → 병원 문의)')
-ok(snap.absent.length === 0 && snap.needs.client_inquiries === 'PROPOSAL_0083_customer_platform.sql' && Object.keys(snap.needs).length === 7,
+ok(snap.absent.length === 0 && snap.needs.client_inquiries === 'PROPOSAL_0083_customer_platform.sql' && Object.keys(snap.needs).length === 8 && snap.needs.tax_invoice_issues === 'PROPOSAL_0152_tax_invoice_issues.sql',
   '파일이 「이 표는 어느 SQL 이 만드는가」를 적어 둠', Object.keys(snap.needs).length + '개')
 //  품목별 재고는 0079 가 품목마다 한 줄씩(아직 안 셈 = null) 미리 만들어 둡니다 — 그 가운데 3줄을 위에서 고쳤습니다
 const STOCK_ROWS = Number(src(`select count(*) from public.office_stock_items`))
+ok(snap.tables.tax_invoice_issues.length === 3 && snap.tables.tax_invoice_issues.some((r) => r.voided_at && r.void_reason === '금액 변경으로 수정발행'),
+  '세금계산서 발행 기록 3줄(취소한 줄 포함 — 까닭까지)이 담김')
 ok(snap.tables.client_inquiries.length === 2 && snap.tables.ai_calls.length === 2 && snap.tables.office_stock_items.length === STOCK_ROWS && STOCK_ROWS >= 3,
   '줄이 그대로 담김 (문의 2 · AI 호출 2 · 품목 재고는 품목마다 한 줄)', `품목 재고 ${STOCK_ROWS}줄`)
 ok(['handled_by', 'created_by'].every((c) => snap.nullify.client_inquiries.includes(c)) && snap.nullify.ai_calls.includes('actor_id') && snap.nullify.office_stock_items.includes('updated_by'),
@@ -170,6 +182,10 @@ for (const name of OPTIONAL) {
   ok(src(q) === dst(q), `${t.label}(${name}) 내용이 글자까지 같음`, src(q).slice(0, 8))
 }
 ok(dst(`select body from public.client_inquiries where subject = '가상 문의 2'`).includes("따옴표 ' 와 줄바꿈"), '따옴표 · 줄바꿈이 든 글도 그대로')
+ok(dst(`select sum(total) filter (where voided_at is null) || '|' || count(*) filter (where voided_at is null) || '|' || string_agg(recorded_name, ',' order by id) from public.tax_invoice_issues`)
+   === `${1358024 + 968000}|2|관리자,관리자,관리자`, '세금계산서 발행 기록 — 살아 있는 합계가 1원까지 같고 누가 기록했는지 이름이 남음')
+const reIssue = (() => { try { asAdmin(`select 1`); return dst(`select count(*) from public.tax_invoice_issues where payment_id = '${PAY}' and voided_at is null`) } catch (e) { return String(e) } })()
+ok(reIssue === '1', '되살린 뒤에도 청구 하나에 살아 있는 기록 한 줄 (고유 색인 그대로)', reIssue)
 ok(dst(`select (proposal->>'km')::numeric = 41.5 and jsonb_array_length(proposal->'stops') = 3 from public.dispatch_decisions`) === 't', 'jsonb 칸(배차 제안)이 그대로')
 ok(dst(`select qty from public.office_stock_items where item = '${items[0]}'`) === '12'
    && dst(`select qty from public.office_stock_items where item = '${items[1]}'`) === '0'
@@ -181,7 +197,8 @@ const refs = dst(`select (select count(*) from public.client_inquiries where han
                        + (select count(*) from public.ops_changes where created_by is not null)
                        + (select count(*) from public.dispatch_decisions where decided_by is not null)
                        + (select count(*) from public.recommendation_views where viewer_id is not null)
-                       + (select count(*) from public.office_stock_items where updated_by is not null)`)
+                       + (select count(*) from public.office_stock_items where updated_by is not null)
+                       + (select count(*) from public.tax_invoice_issues where recorded_by is not null or voided_by is not null)`)
 ok(refs === '0', '계정을 가리키던 칸은 전부 비어 있음 (없는 계정을 가리키지 않음)', refs)
 ok(dst(`select string_agg(created_name || '/' , '' order by title) from public.ops_changes`).includes('관리자') && dst(`select actor_name from public.ai_calls where ok`) === '관리자',
   '누가 했는지는 이름으로 남아 있음')

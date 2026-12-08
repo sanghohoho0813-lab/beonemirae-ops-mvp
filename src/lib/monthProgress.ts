@@ -1,6 +1,7 @@
 import type { AppData, MonthCloseStep, Payment } from '../types'
 import { monthClose } from './monthClose'
 import { taxInvoiceList } from './taxInvoice'
+import { issueSummary, liveIssues, orphanIssues, type TaxIssue } from './taxIssues'
 import { outstandingOf, paidTotalOf } from './selectors'
 import { today } from './format'
 import { isPending } from './scheduleLive'
@@ -84,7 +85,10 @@ function pending(s: StepState): boolean {
   return s === '남음' || s === '확인'
 }
 
-export function monthProgress(data: AppData, month: string): MonthProgress {
+/**
+ * @param taxIssues  거래처별 세금계산서 발행 기록(0152). 없으면(표 없음 · 읽기 전) 월 단위 표시(0054)로만 봅니다.
+ */
+export function monthProgress(data: AppData, month: string, taxIssues?: TaxIssue[]): MonthProgress {
   const t = today()
   const close = monthClose(data, month)
   const tax = taxInvoiceList(data, month)
@@ -224,7 +228,39 @@ export function monthProgress(data: AppData, month: string): MonthProgress {
         }
 
   // ── 5. 세금계산서 자료 ────────────────────────────────────────────────────
-  const taxStep: ProgressStep =
+  //  0152 — 거래처별 발행 기록이 하나라도 있으면 그것으로 셉니다(몇 곳까지 했는지 · 수정발행 필요).
+  //  사람이 「발행함」을 누른 기록만 셉니다 — 시스템이 스스로 칠하지 않는 원칙은 그대로입니다.
+  const live = taxIssues ? liveIssues(taxIssues) : new Map<string, TaxIssue>()
+  const liveThisMonth = [...live.values()].some((i) => i.billingMonth === month)
+  const orphans = taxIssues ? orphanIssues(data, month, tax.ready, live) : []
+  const isum = issueSummary(tax.ready, live, orphans)
+  const lastIssue = [...live.values()].filter((i) => i.billingMonth === month).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0]
+  const perRow: ProgressStep | null =
+    tax.needsCheck.length === 0 && tax.ready.length > 0 && liveThisMonth
+      ? isum.reissue > 0
+        ? {
+            key: 'tax', label: '세금계산서 자료', state: '확인',
+            detail: `수정발행 필요 ${isum.reissue}건 · 발행 ${isum.issued}/${isum.total}건`,
+            source: '거래처별 발행 기록 (0152)',
+            todo: '발행한 뒤 청구가 바뀌었거나 취소됐습니다 — 홈택스에서 수정발행한 뒤 기록을 고쳐 주세요',
+            to: '/billing', linkLabel: '발행 기록 보기',
+          }
+        : isum.issued === isum.total
+          ? {
+              key: 'tax', label: '세금계산서 자료', state: '끝',
+              detail: `${isum.total}건 모두 발행 기록` + (lastIssue ? ` · 마지막 ${lastIssue.recordedName || '누군가'}님 ${lastIssue.issuedOn}` : ''),
+              source: '거래처별 발행 기록 (0152)',
+              todo: '', to: '/billing', linkLabel: '발행 기록 보기',
+            }
+          : {
+              key: 'tax', label: '세금계산서 자료', state: '남음',
+              detail: `발행 ${isum.issued}/${isum.total}건 · 남은 ${isum.left}곳`,
+              source: '거래처별 발행 기록 (0152)',
+              todo: '남은 곳을 홈택스에서 발행한 뒤 「발행함」을 눌러 주세요',
+              to: '/billing', linkLabel: '발행 기록 보기',
+            }
+      : null
+  const taxStep: ProgressStep = perRow ?? (
     tax.needsCheck.length > 0
       ? {
           key: 'tax', label: '세금계산서 자료', state: '확인',
@@ -255,7 +291,7 @@ export function monthProgress(data: AppData, month: string): MonthProgress {
             detail: '확정한 청구가 있어야 발행 자료가 생깁니다',
             source: '확정한 청구 + 거래처 사업자정보',
             todo: '', to: '/billing', linkLabel: '월말 청구',
-          }
+          })
 
   // ── 6. 입금 대사 ──────────────────────────────────────────────────────────
   const bank: ProgressStep =

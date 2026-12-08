@@ -56,6 +56,8 @@ const ACTION_LABEL: Record<string, string> = {
   'lead.revenue': '전환 매출 기록',
   'data.import': '데이터 가져오기',
   'snapshot.download': '전체 스냅샷 받기',
+  'tax_invoice.record': '세금계산서 발행 기록',
+  'tax_invoice.void': '세금계산서 발행 기록 취소',
   'demo.reset': '시연 데이터 초기화',
 }
 

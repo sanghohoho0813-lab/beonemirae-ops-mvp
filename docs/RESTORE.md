@@ -102,14 +102,14 @@ git 만 있으면 언제든 다시 세울 수 있습니다.
 for f in 0066_client_facts 0067_field_schedule 0070_ops_setup 0073_day_close 0074_amend \
          0075_supply_items 0076_snooze_who 0077_schedule_origin 0079_stock_items \
          0083_customer_platform 0087_request_detail 0106_evidence 0108_ax_coach \
-         0122_pilot_clients 0123_pilot_start; do
+         0122_pilot_clients 0123_pilot_start 0152_tax_invoice_issues; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "supabase/proposals/PROPOSAL_$f.sql" || break
 done
 ```
 
 - 어느 파일까지 실행해야 하는지는 **복구 SQL 이 알려 줍니다**(3-3 에서 만든 파일의 맨 위, 그리고 모자라면 3-4 에서 멈추며 이름을 말합니다).
 - 스냅샷 파일 안의 `schemaVersion` 이 그때 운영 DB 의 판입니다 — 같은 숫자가 되면 맞게 실행한 것입니다.
-- 위 15개가 **표 · 칸을 더하는** 파일입니다(2026-11 기준). 그 밖의 `0072_testdata_rest` · `0127_…_DRYRUN` ·
+- 위 16개가 **표 · 칸을 더하는** 파일입니다(2026-12 기준, 0152 세금계산서 발행 기록 포함). 그 밖의 `0072_testdata_rest` · `0127_…_DRYRUN` ·
   `0128_clear_…` · `PROPOSAL_ADDR_pilot` · `FILL_…` · `CHECK_…` 은 자료를 고치거나 확인만 하는 파일입니다. **실행하지 않습니다.**
 - 사업계획서 · 설문(0144~0148) · 유지 신호(0151)는 그 기능을 다시 쓸 때 실행합니다(복구 SQL 과는 무관).
 
@@ -183,7 +183,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f restore.sql
 
 실제로 되돌려 보고 센 것입니다.
 
-### 되살아납니다 (표 29개 + 나중에 더한 표 7개)
+### 되살아납니다 (표 29개 + 나중에 더한 표 8개)
 
 거래처 · 차량 · 수거 · 자재 공급 · 자재 입출고 · 사무실 재고 · 현장 메모 ·
 병원 요청 · 요청 처리 결과 · 거래처 문서 · 단가 이력 · Excel 월 실적 ·
@@ -192,7 +192,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f restore.sql
 직원 명부 · 부가세 과세표준 · **소모품 상품 · 소모품 주문 · 주문 품목** · 현장 의견
 
 나중에 더한 표(proposals 를 실행한 DB 에만 있습니다 — 2026-11 부터 스냅샷에 담깁니다):
-**병원 문의** · **품목별 사무실 재고** · 자재 품목 구분 · 운영 변화 기록 · 배차 결정 기록 · 추천 노출 기록 · AI 호출 기록
+**병원 문의** · **품목별 사무실 재고** · 자재 품목 구분 · 운영 변화 기록 · 배차 결정 기록 · 추천 노출 기록 · AI 호출 기록 · **세금계산서 발행 기록**(0152)
 
 ### 파일에 들어 있지만 자동으로 되살아나지 않습니다 (보관용 사본)
 
@@ -228,7 +228,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f restore.sql
 | 마이그레이션만으로 빈 시스템 세우기 | ✅ 했습니다 (표 35개 · 판 64) |
 | 스냅샷 → 복구 SQL → 빈 DB 에 붓기 | ✅ 했습니다 (표 29개 · 364줄) |
 | 원본과 복구본 대조 (줄 수 · 금액 · 내용) | ✅ 1원까지 같음 (98개 항목 전부 통과) |
-| 나중에 더한 표 7개 — proposals 15개를 실행한 DB 에서 스냅샷 → 복구 → 대조 | ✅ 글자까지 같음 (51개 항목) |
+| 나중에 더한 표 8개 — proposals 16개를 실행한 DB 에서 스냅샷 → 복구 → 대조 | ✅ 글자까지 같음 (56개 항목) |
 | 옛 구조의 DB 에 부으면 멈추는가 | ✅ 표 · 칸 이름을 말하고 멈춤 · 있던 자료 그대로 |
 | 복구 후 새 기록 남기기 · 잠금 동작 | ✅ 확인 |
 | 같은 파일 두 번 붓기 | ✅ 결과 같음 |

@@ -78,7 +78,7 @@ const BIZ_STRATEGY = { api: 148, strategy: { model: { price: 1000 }, rev: 2 }, d
 const BIZ_SURVEY = { responses: [{ respondent: 'ceo', answers: { q1: '가상 답' } }], invites: [], revisions: [] }
 
 //  나중에 더한 표(proposals) — 그 SQL 을 실행한 DB 에만 있습니다
-const LATER = ['item_buckets', 'office_stock_items', 'client_inquiries', 'ops_changes', 'dispatch_decisions', 'recommendation_views', 'ai_calls',
+const LATER = ['item_buckets', 'office_stock_items', 'client_inquiries', 'ops_changes', 'dispatch_decisions', 'recommendation_views', 'ai_calls', 'tax_invoice_issues',
   'day_closes', 'ax_coach_missions', 'vehicle_reservations']
 const inquiries = [{ id: 'q1', client_id: CA, topic: '자재', subject: '가상 문의', body: '박스가 모자랍니다', status: '접수', reply: '',
   asked_by_name: '원무과', handled_by: null, handled_at: null, created_by: UID, created_at: '2026-07-20T00:00:00Z', updated_at: '2026-07-20T00:00:00Z' }]
@@ -211,11 +211,11 @@ ok(snap.tables.payment_receipts[0].source_ref === '2026-07-30|234567|가나', '�
 ok(Array.isArray(snap.order) && snap.order[0] === 'staff' && snap.order.includes('clients'), '넣는 순서가 파일에 적혀 있음 (사람·거래처가 먼저)')
 ok(snap.order.indexOf('payments') < snap.order.indexOf('payment_receipts'), '청구가 입금보다 먼저 — 외래키 순서')
 ok(snap.order.indexOf('clients') < snap.order.indexOf('schedules'), '거래처가 수거보다 먼저')
-ok(snap.order.length === 36, '표 36개 (0151 — 나중에 더한 표 7개 포함)', `${snap.order.length}개`)
+ok(snap.order.length === 37, '표 37개 (나중에 더한 표 8개 포함 — 0152 세금계산서 발행 기록)', `${snap.order.length}개`)
 ok(snap.tables.client_inquiries?.[0]?.subject === '가상 문의' && snap.tables.client_inquiries[0].created_by === UID, '(0151) 병원 문의가 줄 그대로 담김 — 지금까지 빠져 있던 표')
 ok(snap.order.indexOf('clients') < snap.order.indexOf('client_inquiries') && snap.order.indexOf('item_buckets') < snap.order.indexOf('office_stock_items'),
   '(0151) 나중에 더한 표도 가리키는 표보다 뒤에')
-ok(snap.needs?.client_inquiries === 'PROPOSAL_0083_customer_platform.sql' && Object.keys(snap.needs ?? {}).length === 7 && snap.nullify?.client_inquiries?.includes('created_by'),
+ok(snap.needs?.client_inquiries === 'PROPOSAL_0083_customer_platform.sql' && Object.keys(snap.needs ?? {}).length === 8 && snap.needs?.tax_invoice_issues === 'PROPOSAL_0152_tax_invoice_issues.sql' && snap.nullify?.client_inquiries?.includes('created_by'),
   '(0151) 그 표를 만드는 SQL 파일 이름 · 비울 칸이 파일에 적혀 있음')
 ok(Array.isArray(snap.absent) && snap.absent.length === 0, '(0151) 이 DB 에 없는 표 없음')
 ok(snap.nullify?.clients?.includes('created_by'), '비울 칸(계정을 가리키는 칸)이 적혀 있음')
@@ -233,7 +233,7 @@ ok(Array.isArray(snap.unreadable) && snap.unreadable.length === 0, '못 읽은 �
 // ── 5. 받은 뒤 화면이 결과를 말하는가 ─────────────────────────────────────
 await p.waitForSelector('[data-snapshot-done]', { timeout: 5000 })
 const doneTxt = ((await p.textContent('[data-snapshot-done]')) ?? '').replace(/\s+/g, ' ')
-ok(/표 36개/.test(doneTxt), '표 몇 개를 받았는지', doneTxt)
+ok(/표 37개/.test(doneTxt), '표 몇 개를 받았는지', doneTxt)
 const rows = Object.values(snap.tables).reduce((n, r) => n + r.length, 0)
 ok(doneTxt.includes(String(rows)), '줄 수도 그대로', `${rows}줄`)
 
@@ -258,9 +258,9 @@ ok(/사본도 담았습니다/.test(doneTxt) && /사업계획서/.test(doneTxt),
 // ── 5-3. (0151) 받았다는 기록 · 「마지막으로 받은 날」 ────────────────────────
 const rec = writes1.find((w) => w.action === 'snapshot.download')
 ok(!!rec && rec.entity === 'snapshot', '감사기록에 「전체 스냅샷 받기」 한 줄을 남김')
-ok(rec?.after_data?.tables === 36 && rec?.after_data?.rows === rows && rec?.after_data?.unreadable?.length === 0,
+ok(rec?.after_data?.tables === 37 && rec?.after_data?.rows === rows && rec?.after_data?.unreadable?.length === 0,
   '기록에 표 수 · 줄 수 · 못 읽은 표가 그대로', `${rec?.after_data?.tables}개 · ${rec?.after_data?.rows}줄`)
-ok(/표 36개/.test(rec?.summary ?? '') && !/가나병원|1234567|가상 문의/.test(JSON.stringify(rec ?? {})), '기록에는 숫자만 — 자료 내용은 넣지 않음', rec?.summary)
+ok(/표 37개/.test(rec?.summary ?? '') && !/가나병원|1234567|가상 문의/.test(JSON.stringify(rec ?? {})), '기록에는 숫자만 — 자료 내용은 넣지 않음', rec?.summary)
 ok(!(snap.tables.audit_logs ?? []).some((a) => a.action === 'snapshot.download'), '그 기록은 파일을 다 읽은 뒤에 남김 (파일 안에 자기 기록 없음)')
 await p.waitForSelector('[data-snapshot-last="fresh"]', { timeout: 5000 }).catch(() => {})
 const lastTxt = ((await p.locator('[data-snapshot-last]').textContent()) ?? '').replace(/\s+/g, ' ')
@@ -312,8 +312,8 @@ await ctx2.close()
   for await (const x of (await d.createReadStream())) cs.push(x)
   const sn = JSON.parse(Buffer.concat(cs).toString('utf8'))
   ok(sn.extras.length === 0 && sn.extrasSkipped.length === 6 && sn.extrasSkipped.every((x) => x.reason === 'missing'), '기능이 없는 DB — 사본 0 · 「없음」으로 적힘')
-  ok(sn.absent.length === 7 && sn.absent.some((a) => a.name === 'client_inquiries' && a.needs === 'PROPOSAL_0083_customer_platform.sql') && sn.unreadable.length === 0,
-    '나중에 더한 표가 없는 DB — 「이 DB 에 없음」 7개 · 「못 읽음」 0개 (반쪽 백업이 아님)', `${sn.absent.length}개`)
+  ok(sn.absent.length === 8 && sn.absent.some((a) => a.name === 'client_inquiries' && a.needs === 'PROPOSAL_0083_customer_platform.sql') && sn.unreadable.length === 0,
+    '나중에 더한 표가 없는 DB — 「이 DB 에 없음」 8개 · 「못 읽음」 0개 (반쪽 백업이 아님)', `${sn.absent.length}개`)
   ok(sn.order.length === 29 && Object.keys(sn.needs).length === 0 && sn.tables.client_inquiries === undefined, '없는 표는 복구 순서에 넣지 않음 · 빈 배열로 위장하지 않음 (표 29개)')
   ok(!/읽지 못했습니다/.test(((await q.textContent('body')) ?? '')), '없는 표를 「읽지 못했다」고 겁주지 않음')
   await q.waitForSelector('[data-snapshot-done]', { timeout: 5000 })
