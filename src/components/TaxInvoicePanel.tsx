@@ -92,11 +92,7 @@ export function TaxInvoicePanel({ month }: { month: string }) {
             )}
           </div>
         )}
-        {issues.state === 'missing' && list.ready.length > 0 && (
-          <p data-tax-issue-missing className="t-caption mt-3 break-keep rounded-xl bg-navy-50 px-3 py-2">
-            거래처마다 「발행함」을 남기려면 PROPOSAL_0152_tax_invoice_issues.sql 을 실행해야 합니다. 그 전에는 위 진행상황의 월 표시를 쓰세요.
-          </p>
-        )}
+        {/*  SQL(PROPOSAL_0152) 전에는 아무 말도 하지 않습니다 — 예전 화면 그대로 (2026-12 · 제안 전이라 안내도 숨김) */}
 
         <p className="t-caption mt-3 break-keep">
           발행할 수 있는 {list.ready.length}곳의 합계입니다. 세액은 공급가액의 10%를 원 단위로 반올림한 값이라

@@ -132,7 +132,8 @@ const b = await chromium.launch({ executablePath: EXEC })
   const S = server(); S.missing = true
   const { ctx, p, errs } = await open(S)
   ok((await p.locator('[data-tax-row]').count()) === 3 && (await p.locator('[data-tax-issue-btn]').count()) === 0, '1 SQL 전 — 표는 그대로 · 「발행함」 칸 없음')
-  ok(/PROPOSAL_0152_tax_invoice_issues\.sql/.test(flat(await p.textContent('[data-tax-issue-missing]'))), '1 무엇을 실행하면 되는지 안내')
+  //  2026-12 — 제안 전이라 SQL 안내 한 줄도 숨김: 화면은 예전과 똑같아야 함
+  ok((await p.locator('[data-tax-issue-missing], [data-tax-issue-summary]').count()) === 0 && !/PROPOSAL_0152/.test(flat(await p.textContent('main'))), '1 SQL 전 — 새 기능 안내도 안 보임 (예전 화면 그대로)')
   const [st] = await taxState(p)
   ok(flat(st) === '준비됨', '1 진행상황은 예전 그대로 (준비됨)', flat(st))
   ok(errs.length === 0, '1 화면 오류 없음', errs[0])
